@@ -1,54 +1,74 @@
 package org.example.chatbot.controller;
-import org.example.chatbot.entity.ChatMessage;
-import java.util.List;
-import org.example.chatbot.service.ChatService;
+
 import jakarta.validation.Valid;
-import org.springframework.http.ResponseEntity;
+import jakarta.validation.constraints.NotBlank;
+import org.example.chatbot.entity.ChatMessage;
+import org.example.chatbot.entity.Conversation;
+import org.example.chatbot.entity.User;
+import org.example.chatbot.service.ChatService;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
 @RestController
+@RequestMapping("/api/conversations")
 public class ChatController {
+
     private final ChatService chatService;
 
     public ChatController(ChatService chatService) {
         this.chatService = chatService;
     }
 
-    @GetMapping("/hello")
-    public String hello(){
-        return "Hello, chatbot!";
-    }
-    @PostMapping("/chat")
-    public ResponseEntity<ChatResponse> chat(
-            @Valid @RequestBody ChatRequest request) {
+    // Small DTOs for clean API requests/responses
+    public record CreateConversationRequest(@NotBlank String title) {}
+    public record SendMessageRequest(@NotBlank String content) {}
+    public record ConversationResponse(Long id, String title, LocalDateTime updatedAt) {}
+    public record MessageResponse(Long id, String role, String content, LocalDateTime createdAt) {}
+    public record SendMessageResponse(String reply) {}
 
-        String response = chatService.generateResponse(request.getMessage());
-
-        return ResponseEntity.ok(
-                new ChatResponse(response)
-        );
-    }
-    @GetMapping("/chat/history")
-    public List<ChatMessage> getChatHistory() {
-        return chatService.getChatHistory();
-    }
-    @GetMapping("/chat/{id}")
-    public ChatMessage getChatById(@PathVariable Long id) {
-        return chatService.getChatById(id);
-    }
-    @PutMapping("/chat/{id}")
-    public ChatMessage updateChat(
-            @PathVariable Long id,
-            @RequestBody UpdateChatRequest request) {
-
-        return chatService.updateChat(id, request.getMessage());
-    }
-    @DeleteMapping("/chat/{id}")
-    public ResponseEntity<Void> deleteChat(@PathVariable Long id) {
-        chatService.deleteChat(id);
-
-        return ResponseEntity.noContent().build();
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public ConversationResponse createConversation(
+            @AuthenticationPrincipal User user,
+            @Valid @RequestBody CreateConversationRequest request) {
+        Conversation saved = chatService.createConversation(user.getId(), request.title());
+        return new ConversationResponse(saved.getId(), saved.getTitle(), saved.getUpdatedAt());
     }
 
+    @GetMapping
+    public List<ConversationResponse> getConversations(@AuthenticationPrincipal User user) {
+        return chatService.getUserConversations(user.getId()).stream()
+                .map(c -> new ConversationResponse(c.getId(), c.getTitle(), c.getUpdatedAt()))
+                .toList();
+    }
+
+    @PostMapping("/{conversationId}/messages")
+    public SendMessageResponse sendMessage(
+            @AuthenticationPrincipal User user,
+            @PathVariable Long conversationId,
+            @Valid @RequestBody SendMessageRequest request) {
+        String reply = chatService.sendMessage(user.getId(), conversationId, request.content());
+        return new SendMessageResponse(reply);
+    }
+
+    @GetMapping("/{conversationId}/messages")
+    public List<MessageResponse> getMessages(
+            @AuthenticationPrincipal User user,
+            @PathVariable Long conversationId) {
+        return chatService.getConversationMessages(user.getId(), conversationId).stream()
+                .map(m -> new MessageResponse(m.getId(), m.getRole().name(), m.getContent(), m.getCreatedAt()))
+                .toList();
+    }
+
+    @DeleteMapping("/{conversationId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteConversation(
+            @AuthenticationPrincipal User user,
+            @PathVariable Long conversationId) {
+        chatService.deleteConversation(user.getId(), conversationId);
+    }
 }
-
