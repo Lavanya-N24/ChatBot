@@ -1,39 +1,40 @@
 package org.example.chatbot.entity;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.Id;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
 
 @Entity
+@Table(name = "chat_messages")
+@Getter
+@Setter
+@NoArgsConstructor
 public class ChatMessage {
+
     @Id
-    @GeneratedValue
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    private String message;
-    private String response;
-    public ChatMessage() {
 
-    }
-    public ChatMessage(String message, String response) {
-        this.message = message;
-        this.response = response;
-    }
-    public Long getId() {
-        return id;
-    }
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "conversation_id", nullable = false)
+    private Conversation conversation;
 
-    public String getMessage() {
-        return message;
-    }
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private MessageRole role;
 
-    public void setMessage(String message) {
-        this.message = message;
-    }
+    @Column(nullable = false, columnDefinition = "TEXT")
+    private String content;
 
-    public String getResponse() {
-        return response;
-    }
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt = LocalDateTime.now();
 
-    public void setResponse(String response) {
-        this.response = response;
+    public ChatMessage(Conversation conversation, MessageRole role, String content) {
+        this.conversation = conversation;
+        this.role = role;
+        this.content = content;
     }
 }
